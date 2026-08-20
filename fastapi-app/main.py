@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.charts import (
+from charts import (
     VALID_BUCKETS,
     ChartData,
     aggregate,
@@ -17,7 +17,7 @@ from app.charts import (
     parse_bucket,
     render_svg,
 )
-from app.db import connect, ensure_db, sync_info
+from db import connect, ensure_db, sync_info
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent

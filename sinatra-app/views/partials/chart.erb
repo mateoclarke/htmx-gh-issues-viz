@@ -1,0 +1,39 @@
+<section class="chart-panel" aria-live="polite">
+  <header class="chart-header">
+    <h2>Created by <%= bucket %></h2>
+    <p class="stats">
+      <% if data.points.any? %>
+      <span><strong><%= number_with_delimiter(data.total) %></strong> issues</span>
+      <span>·</span>
+      <span
+        ><strong><%= format_float(data.average) %></strong> avg /
+        <%= bucket %></span
+      >
+      <span>·</span>
+      <span><%= data.points.length %> buckets</span>
+      <% else %>
+      <span>No points to chart</span>
+      <% end %>
+    </p>
+    <% if data.projection %>
+    <p class="projection">
+      <strong><%= data.projection.label %></strong> so far:
+      <strong><%= number_with_delimiter(data.projection.so_far) %></strong>
+      (day <%= data.projection.days_elapsed %> of <%= data.projection.days_total %>,
+      <%= format_float(data.projection.daily_rate) %>/day).
+      On pace for
+      <strong><%= number_with_delimiter(data.projection.projected_total) %></strong>
+      by period end
+      <% delta = data.projection.projected_total - data.projection.so_far %>
+      <% if delta > 0 %>
+      <span class="proj-delta">(+<%= number_with_delimiter(delta) %> projected)</span>
+      <% end %>.
+      Hatched segment on the current bar shows the projected remainder.
+    </p>
+    <% end %>
+    <% if data.note %>
+    <p class="note"><%= data.note %></p>
+    <% end %>
+  </header>
+  <div class="chart-frame"><%= svg %></div>
+</section>

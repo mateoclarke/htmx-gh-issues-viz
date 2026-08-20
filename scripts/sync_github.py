@@ -12,11 +12,11 @@ from pathlib import Path
 
 import httpx
 
-# Allow importing app.* when run as a script
+# Allow importing fastapi-app modules when run as a script
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT / "fastapi-app"))
 
-from app.db import (  # noqa: E402
+from db import (  # noqa: E402
     connect,
     ensure_db,
     mark_synced,

@@ -38,7 +38,7 @@ class BucketPoint:
     end: date
     href: str
     is_current: bool = False
-    projected_total: int | None = None  # end-of-period projection (current only)
+    projected_total: int | None = None
 
 
 @dataclass
@@ -100,7 +100,6 @@ def _day_cutoff_iso() -> str:
 
 
 def github_created_search_url(repo: str, start: date, end: date) -> str:
-    """Link to GitHub issues filtered by created date range."""
     if start == end:
         q = f"is:issue created:{start.isoformat()}"
     else:
@@ -140,7 +139,6 @@ def _bounds_for_key(bucket: Bucket, key: str) -> tuple[date, date]:
         d = datetime.strptime(key, "%Y-%m-%d").date()
         return d, d
     if bucket == "week":
-        # key is Monday YYYY-MM-DD
         start = datetime.strptime(key, "%Y-%m-%d").date()
         return start, start + timedelta(days=6)
     if bucket == "month":
@@ -158,7 +156,6 @@ def _group_expr(bucket: Bucket) -> str:
     if bucket == "day":
         return "substr(created_at, 1, 10)"
     if bucket == "week":
-        # Monday of the week (SQLite %w: 0=Sunday)
         return (
             "date(substr(created_at, 1, 10), "
             "'-' || ((CAST(strftime('%w', substr(created_at, 1, 10)) AS INTEGER) + 6) % 7) "
@@ -205,14 +202,12 @@ def _project_period(
     if today < start:
         return None
     days_total = (end - start).days + 1
-    # Cap elapsed at end of period; include today as a full day of observation
     last_counted = min(today, end)
     days_elapsed = (last_counted - start).days + 1
     if days_elapsed <= 0:
         return None
     daily_rate = so_far / days_elapsed
     projected_total = int(round(daily_rate * days_total))
-    # Never project below what we already have
     projected_total = max(projected_total, so_far)
     return PeriodProjection(
         label=_period_label(start, end),
@@ -300,9 +295,6 @@ def aggregate(
             )
         )
 
-    # If current period has zero issues yet, still compute a projection from empty?
-    # Skip — nothing useful to show.
-
     total = sum(p.count for p in points)
     average = (total / len(points)) if points else 0.0
     return ChartData(
@@ -320,7 +312,6 @@ def aggregate(
 def recent_daily_rate(
     conn: sqlite3.Connection, lookback_days: int = RATE_LOOKBACK_DAYS
 ) -> tuple[float, int]:
-    """Return (issues per day, issue count in window) over the lookback window."""
     today = _today()
     start = today - timedelta(days=lookback_days - 1)
     start_iso = start.strftime("%Y-%m-%dT00:00:00Z")
@@ -333,15 +324,12 @@ def recent_daily_rate(
 
 
 def milestone_report(conn: sqlite3.Connection) -> MilestoneReport:
-    """Forecast milestones using cumulative issues (live + deleted/missing gaps)."""
-    from app.db import sync_info
+    from db import sync_info
 
     today = _today()
     info = sync_info(conn)
     live = int(info["live_count"])
     missing = int(info["missing_count"])
-    # Include deleted/missing numbers so forecasts match "issues ever opened"
-    # (approx: max_number − live PRs).
     current = int(info["cumulative_count"])
     daily_rate, window_count = recent_daily_rate(conn)
     milestones: list[MilestoneForecast] = []
@@ -397,7 +385,6 @@ def milestone_report(conn: sqlite3.Connection) -> MilestoneReport:
 
 
 def render_svg(data: ChartData, width: int = 920, height: int = 360) -> str:
-    """Render a bar chart as inline SVG HTML with clickable GitHub links."""
     if not data.points:
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" '
@@ -455,10 +442,7 @@ def render_svg(data: ChartData, width: int = 920, height: int = 360) -> str:
             f"<title>{title}</title></rect>",
         ]
 
-        if (
-            point.projected_total is not None
-            and point.projected_total > point.count
-        ):
+        if point.projected_total is not None and point.projected_total > point.count:
             proj_h = (point.projected_total / max_count) * plot_h
             proj_y = margin_top + plot_h - proj_h
             extra_h = proj_h - actual_h

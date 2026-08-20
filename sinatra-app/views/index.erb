@@ -24,78 +24,74 @@
         <h1>How many issues do we open?</h1>
         <p class="lede">
           Hypermedia chart of issue creation volume in
-          <a href="https://github.com/{{ sync.repo }}/issues">{{ sync.repo }}</a>,
+          <a href="https://github.com/<%= sync[:repo] %>/issues"><%= sync[:repo] %></a>,
           served as HTML fragments with
-          <a href="https://htmx.org">htmx</a>.
+          <a href="https://htmx.org">htmx</a>
+          (Sinatra).
           Click any bar to open that period’s issues on GitHub.
         </p>
       </header>
 
       <section class="meta" aria-label="Sync status">
-        {% if sync.has_data %}
+        <% if sync[:has_data] %>
         <p>
-          <strong>{{ "{:,}".format(sync.cumulative_count) }}</strong> issues ever
-          ({{ "{:,}".format(sync.live_count) }} live
-          {% if sync.missing_count %}
-          · {{ "{:,}".format(sync.missing_count) }} deleted/missing
-          {% endif %}
-          · latest #{{ "{:,}".format(sync.max_number) }})
-          {% if sync.last_synced_at %}
-          · last synced {{ sync.last_synced_at }}
-          {% endif %}
+          <strong><%= number_with_delimiter(sync[:cumulative_count]) %></strong> issues ever
+          (<%= number_with_delimiter(sync[:live_count]) %> live
+          <% if sync[:missing_count].to_i > 0 %>
+          · <%= number_with_delimiter(sync[:missing_count]) %> deleted/missing
+          <% end %>
+          · latest #<%= number_with_delimiter(sync[:max_number]) %>)
+          <% if sync[:last_synced_at] %>
+          · last synced <%= sync[:last_synced_at] %>
+          <% end %>
         </p>
-        {% else %}
+        <% else %>
         <p class="warn">
           No local data yet. Run
           <code>python scripts/sync_github.py</code> then refresh.
         </p>
-        {% endif %}
+        <% end %>
       </section>
 
-      <nav
-        class="buckets"
-        id="bucket-nav"
-        aria-label="Time bucket"
-        hx-boost="false"
-      >
-        {% for b in buckets %}
+      <nav class="buckets" id="bucket-nav" aria-label="Time bucket" hx-boost="false">
+        <% buckets.each do |b| %>
         <button
           type="button"
-          class="bucket-btn{% if b == bucket %} is-active{% endif %}"
-          hx-get="/chart?bucket={{ b }}"
+          class="bucket-btn<%= b == bucket ? ' is-active' : '' %>"
+          hx-get="/chart?bucket=<%= b %>"
           hx-target="#chart"
           hx-swap="innerHTML"
-          hx-push-url="?bucket={{ b }}"
+          hx-push-url="?bucket=<%= b %>"
           hx-indicator="#chart-loading"
-          aria-pressed="{{ 'true' if b == bucket else 'false' }}"
+          aria-pressed="<%= b == bucket ? 'true' : 'false' %>"
         >
-          {{ b|capitalize }}
+          <%= b.capitalize %>
         </button>
-        {% endfor %}
+        <% end %>
       </nav>
 
       <div id="chart-loading" class="htmx-indicator loading">Updating…</div>
 
       <div id="chart">
-        {% include "partials/chart.html" %}
+        <%= erb :"partials/chart", layout: false, locals: { bucket: bucket, data: data, svg: svg } %>
       </div>
 
-      {% if milestones %}
+      <% if milestones %>
       <section class="milestones" aria-labelledby="milestones-heading">
         <h2 id="milestones-heading">Milestone forecast</h2>
         <p class="milestone-lede">
           Forecasts use the cumulative total of
-          <strong>{{ "{:,}".format(milestones.current_count) }}</strong>
-          ({{ "{:,}".format(milestones.live_count) }} live
-          {% if milestones.missing_count %}
-          + {{ "{:,}".format(milestones.missing_count) }} deleted/missing from the
+          <strong><%= number_with_delimiter(milestones.current_count) %></strong>
+          (<%= number_with_delimiter(milestones.live_count) %> live
+          <% if milestones.missing_count.to_i > 0 %>
+          + <%= number_with_delimiter(milestones.missing_count) %> deleted/missing from the
           issue/PR number sequence
-          {% endif %}).
+          <% end %>).
           At the recent rate of
-          <strong>{{ "{:,.1f}".format(milestones.daily_rate) }}</strong>
+          <strong><%= format_float(milestones.daily_rate) %></strong>
           issues/day
-          ({{ "{:,}".format(milestones.rate_window_count) }} opened in the last
-          {{ milestones.rate_window_days }} days), when the repo may hit these
+          (<%= number_with_delimiter(milestones.rate_window_count) %> opened in the last
+          <%= milestones.rate_window_days %> days), when the repo may hit these
           milestones:
         </p>
         <table class="milestone-table">
@@ -107,27 +103,27 @@
             </tr>
           </thead>
           <tbody>
-            {% for m in milestones.milestones %}
-            <tr class="{% if m.already_reached %}is-reached{% endif %}">
-              <th scope="row">{{ m.label }}</th>
-              {% if m.already_reached %}
+            <% milestones.milestones.each do |m| %>
+            <tr class="<%= m.already_reached ? 'is-reached' : '' %>">
+              <th scope="row"><%= m.label %></th>
+              <% if m.already_reached %>
               <td colspan="2">Already reached</td>
-              {% elif m.eta %}
-              <td>{{ "{:,}".format(m.issues_remaining) }}</td>
+              <% elsif m.eta %>
+              <td><%= number_with_delimiter(m.issues_remaining) %></td>
               <td>
-                {{ m.eta.strftime("%b %d, %Y") }}
-                <span class="days-away">({{ "{:,}".format(m.days_away) }} days)</span>
+                <%= m.eta.strftime("%b %d, %Y") %>
+                <span class="days-away">(<%= number_with_delimiter(m.days_away) %> days)</span>
               </td>
-              {% else %}
-              <td>{{ "{:,}".format(m.issues_remaining) }}</td>
+              <% else %>
+              <td><%= number_with_delimiter(m.issues_remaining) %></td>
               <td>Unknown (no recent activity)</td>
-              {% endif %}
+              <% end %>
             </tr>
-            {% endfor %}
+            <% end %>
           </tbody>
         </table>
       </section>
-      {% endif %}
+      <% end %>
     </div>
     <script>
       document.body.addEventListener("htmx:afterRequest", function (evt) {

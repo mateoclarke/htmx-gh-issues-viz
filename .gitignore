@@ -46,3 +46,9 @@ htmlcov/
 
 # Cursor / local agent noise
 .cursor/
+
+# Ruby
+sinatra-app/vendor/
+sinatra-app/.bundle/
+*.gem
+

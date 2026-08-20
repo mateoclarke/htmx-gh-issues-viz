@@ -4,6 +4,25 @@ A small **Hypermedia-Driven Application (HDA)** that charts how many GitHub issu
 
 Built to experiment with [htmx](https://htmx.org) and the architecture described in [Hypermedia Systems](https://hypermedia.systems/hypermedia-a-reintroduction/): the server returns **HTML/SVG fragments**, not JSON chart payloads. Period toggles are hypermedia controls (`hx-get`) that swap the chart in place.
 
+This repo ships **two backends** that share the same SQLite cache, static CSS, sync script, and htmx UI behavior:
+
+| Backend | Folder | Templates |
+| --- | --- | --- |
+| **FastAPI** (Python) | [`fastapi-app/`](fastapi-app/) | Jinja2 |
+| **Sinatra** (Ruby) | [`sinatra-app/`](sinatra-app/) | ERB |
+
+## Layout
+
+```
+htmx-gh-issues-viz/
+  data/                 # local issues.db (gitignored; shared by both apps)
+  static/styles.css     # shared styles
+  scripts/sync_github.py
+  fastapi-app/          # Python + FastAPI + Jinja2
+  sinatra-app/          # Ruby + Sinatra + ERB
+  requirements.txt      # Python deps
+```
+
 ## How client and server interact
 
 An HDA keeps application state and rendering on the **server**. The browser does not hold a chart model or call a JSON API. Instead, HTML itself describes the next request, and the response is more HTML.
@@ -11,14 +30,12 @@ An HDA keeps application state and rendering on the **server**. The browser does
 ### First load
 
 1. Browser requests `GET /` (optionally `?bucket=month`).
-2. FastAPI reads SQLite, aggregates counts, renders the full page with Jinja2 (nav, chart SVG, milestones).
+2. The backend reads SQLite, aggregates counts, renders the full page (nav, chart SVG, milestones).
 3. Browser paints the document. htmx is loaded as a small script; it only activates elements that declare `hx-*` attributes.
 
 No separate “fetch chart data” step — the chart arrives already drawn as SVG inside the HTML.
 
 ### Changing the time bucket (Day / Week / Month / …)
-
-The period buttons look like this:
 
 ```html
 <button
@@ -31,14 +48,12 @@ The period buttons look like this:
 </button>
 ```
 
-What that means in practice:
-
 | Step | What happens |
 | --- | --- |
-| **Client sends** | An ordinary `GET /chart?bucket=week` via AJAX (htmx). Headers include `HX-Request: true`. There is **no JSON body** and no chart series payload from the client — only the query string. |
-| **Server does** | Re-aggregates from SQLite for that bucket, builds a new SVG + caption in `partials/chart.html`. |
-| **Server returns** | An **HTML fragment** (a `<section class="chart-panel">…</section>` containing stats text and inline SVG). Content-Type is HTML, not `application/json`. |
-| **Client updates** | htmx finds `#chart` and replaces its **innerHTML** with the fragment (`hx-swap="innerHTML"`). The rest of the page (header, bucket nav, milestone table) stays put. `hx-push-url` updates the address bar to `?bucket=week` so the view is shareable/refreshable. |
+| **Client sends** | `GET /chart?bucket=week` via AJAX (htmx). Headers include `HX-Request: true`. No JSON body — only the query string. |
+| **Server does** | Re-aggregates from SQLite for that bucket, builds a new SVG + caption partial. |
+| **Server returns** | An **HTML fragment** (`<section class="chart-panel">…</section>`). Content-Type is HTML. |
+| **Client updates** | htmx replaces `#chart` innerHTML. Header/nav/milestones stay put. `hx-push-url` updates the address bar. |
 
 ```
 Browser                         Server
@@ -50,84 +65,91 @@ Browser                         Server
    |  200 text/html                |
    |  <section>…<svg>…</svg></section>
    |<------------------------------|
-   |                               |
    |  swap into #chart             |
 ```
 
-### What does *not* happen
-
-- The client does **not** receive `{ "labels": [...], "values": [...] }` and draw with Chart.js/D3.
-- The client does **not** keep a JavaScript domain model of issues.
-- A full page reload is **not** required for bucket changes (though `GET /?bucket=week` still works for a cold load).
-
 Bar clicks are plain SVG `<a href="https://github.com/…">` links (full navigation to GitHub), not htmx requests.
 
-## Stack
+## Shared data setup
 
-| Piece | Choice |
-| --- | --- |
-| Hypermedia | HTML + server-rendered SVG |
-| Client | Browser + htmx 2.x |
-| Server | FastAPI + Jinja2 |
-| Data | Local SQLite cache (`data/issues.db`) |
-| Sync | GitHub GraphQL (`scripts/sync_github.py`) |
-
-## Setup
+Both backends read `data/issues.db`. Sync once with Python (works for either app):
 
 ```bash
-cd htmx-issue-throughput
+cd htmx-gh-issues-viz
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
 
-Auth for sync: set `GITHUB_TOKEN`, or rely on an existing `gh auth login` session.
-
-```bash
+# Auth: GITHUB_TOKEN / GH_TOKEN, or an existing `gh auth login` session
 python scripts/sync_github.py
 ```
 
 Full sync is ~300 GraphQL pages (~29k issues) and usually finishes in a few minutes.
 
-## Run
+---
+
+## Run: FastAPI
 
 ```bash
+cd htmx-gh-issues-viz
 source .venv/bin/activate
-uvicorn app.main:app --reload --port 8765
+uvicorn main:app --app-dir fastapi-app --reload --port 8765
 ```
 
-Open [http://127.0.0.1:8765](http://127.0.0.1:8765). Use **Day / Week / Month / Quarter / Year** to retarget `/chart?bucket=…`. The URL updates via `hx-push-url` so views are shareable.
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 
-**Day view** is limited to the last 90 days so the bar chart stays readable; other buckets use the full history.
+`--app-dir fastapi-app` loads modules from that folder (hyphenated directory name is fine this way).
 
-### Click a bar → GitHub
+---
 
-Each bar links to the repo’s issue list with a `created:` date-range query for that bucket (day, week, month, quarter, or year).
+## Run: Sinatra
 
-### Period projections
+Needs **Ruby 3.1+** (Homebrew Ruby 4.x is fine) and Bundler. Check with `ruby -v`.
 
-On **Month**, **Quarter**, and **Year** views, the current incomplete period shows:
+macOS **system Ruby 2.6** (`/usr/bin/ruby`) will **not** work — install a modern Ruby first.
 
-- issues so far and the implied daily rate
-- an end-of-period projection (`so_far / days_elapsed × days_in_period`)
-- a hatched SVG segment for the projected remainder
+**Homebrew (simplest):**
 
-Day and week views do not project.
+```bash
+brew install ruby
+# ensure $(brew --prefix ruby)/bin is early on PATH (see ~/.zshrc)
+ruby -v   # e.g. 3.x or 4.x from Homebrew, not 2.6 from /usr/bin
+```
 
-### Milestone forecast
+Then:
 
-Below the chart, ETAs for 30k / 35k / 40k / 50k / 75k / 100k / … use the
-**cumulative** issue total (live cached issues + deleted/missing numbers in the
-shared issue/PR sequence), and assume the last 90 days’ average open rate continues.
+```bash
+cd htmx-gh-issues-viz/sinatra-app
+bundle install
+bundle exec rackup -p 8765
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765).
+
+Same routes (`/`, `/chart?bucket=…`), same htmx attributes, same shared `static/` and `data/`.
+
+> Only one process can bind port 8765 at a time. Stop the other backend (or pick another `-p`) before switching.
+
+---
+
+## Features (both backends)
+
+**Day view** is limited to the last 90 days; other buckets use full history.
+
+**Click a bar → GitHub** — each bar links to issues with a matching `created:` date range.
+
+**Period projections** (month / quarter / year only) — current incomplete period shows so-far count, implied daily rate, end-of-period projection, and a hatched SVG remainder.
+
+**Milestone forecast** — ETAs for 30k / 35k / … use the **cumulative** total (live issues + deleted/missing numbers in the shared issue/PR sequence) and the last 90 days’ open rate.
 
 ## Why a local copy?
 
-Live pagination over ~29k issues would burn rate limit and make every chart toggle wait on GitHub. Sync once into SQLite, then aggregation is a local `GROUP BY` — a fairer test of hypermedia UI latency.
+Live pagination over ~29k issues would burn rate limit and make every chart toggle wait on GitHub. Sync once into SQLite, then aggregation is a local `GROUP BY`.
 
 ## Is htmx suited for data viz?
 
-**Yes, for this class of viz.** Discrete controls (change bucket → replace chart) map cleanly to large-grain HTML transfers. Aggregation and rendering stay on the server; the client only swaps markup.
+**Yes, for this class of viz.** Discrete controls (change bucket → replace chart) map cleanly to large-grain HTML transfers.
 
-**Less suited** for continuous interaction (brush, pan/zoom, drag-selection) where a round-trip per gesture would hurt. Those features belong in a client-side chart library or a hybrid island — the [book’s spreadsheet example](https://hypermedia.systems/hypermedia-a-reintroduction/) of when *not* to use hypermedia.
+**Less suited** for continuous interaction (brush, pan/zoom) where a round-trip per gesture would hurt — see the [book’s spreadsheet example](https://hypermedia.systems/hypermedia-a-reintroduction/).
 
-This prototype intentionally uses hand-rolled SVG (no Chart.js/D3) so the experiment stays a pure **HDA** (Hypermedia-Driven Application).
+This prototype uses hand-rolled SVG (no Chart.js/D3) so the experiment stays a pure **HDA** (Hypermedia-Driven Application). Sinatra vs FastAPI here is only the server that emits HTML; the hypermedia client pattern is the same.
