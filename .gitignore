@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Secrets / local env (never commit tokens)
+.env
+.env.*
+!.env.example
+*.pem
+
+# Local issue cache (rebuild via scripts/sync_github.py)
+data/*
+!data/.gitkeep
+
+# SQLite sidecars if any escape data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Test / coverage / tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.Python
+
+# Cursor / local agent noise
+.cursor/

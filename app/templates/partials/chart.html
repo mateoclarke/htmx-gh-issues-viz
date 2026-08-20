@@ -1,0 +1,39 @@
+<section class="chart-panel" aria-live="polite">
+  <header class="chart-header">
+    <h2>Created by {{ bucket }}</h2>
+    <p class="stats">
+      {% if data.points %}
+      <span><strong>{{ "{:,}".format(data.total) }}</strong> issues</span>
+      <span>·</span>
+      <span
+        ><strong>{{ "{:,.1f}".format(data.average) }}</strong> avg /
+        {{ bucket }}</span
+      >
+      <span>·</span>
+      <span>{{ data.points|length }} buckets</span>
+      {% else %}
+      <span>No points to chart</span>
+      {% endif %}
+    </p>
+    {% if data.projection %}
+    <p class="projection">
+      <strong>{{ data.projection.label }}</strong> so far:
+      <strong>{{ "{:,}".format(data.projection.so_far) }}</strong>
+      (day {{ data.projection.days_elapsed }} of {{ data.projection.days_total }},
+      {{ "{:,.1f}".format(data.projection.daily_rate) }}/day).
+      On pace for
+      <strong>{{ "{:,}".format(data.projection.projected_total) }}</strong>
+      by period end
+      {% set delta = data.projection.projected_total - data.projection.so_far %}
+      {% if delta > 0 %}
+      <span class="proj-delta">(+{{ "{:,}".format(delta) }} projected)</span>
+      {% endif %}.
+      Hatched segment on the current bar shows the projected remainder.
+    </p>
+    {% endif %}
+    {% if data.note %}
+    <p class="note">{{ data.note }}</p>
+    {% endif %}
+  </header>
+  <div class="chart-frame">{{ svg | safe }}</div>
+</section>
